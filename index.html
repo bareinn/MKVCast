@@ -50,6 +50,7 @@ body.drag::after{content:'Suelta los videos aquí';position:fixed;inset:0;backgr
 
 <div class="box"><b>Imagen y sonido</b>
   <div class="row" style="margin-top:8px"><select id="shdr" class="grow" onchange="setAV()"><option value="1">HDR: corregir colores</option><option value="0">HDR: no tocar</option></select>
+  <select id="shsh" class="grow" onchange="setAV()"><option value="normal">Sombras: normal</option><option value="lift">Sombras: levantar</option></select>
   <select id="saud" class="grow" onchange="setAV()"><option value="normal">Sonido normal</option><option value="dialog">Diálogos claros</option><option value="night">Modo noche</option></select></div></div>
 
 <div class="box"><div class="row"><b class="grow" id="path">Carpetas</b><button onclick="document.getElementById('file').click()">＋ Archivos</button><button onclick="up()">⬆</button></div>
@@ -87,7 +88,7 @@ async function poll(){try{S=await api('/api/state');
   $('dev').innerHTML=S.devices.map(d=>`<option ${d==S.device?'selected':''}>${esc(d)}</option>`).join('')||'<option>Buscando Chromecast…</option>';
   $('enc').textContent=S.encoder?(S.encoder=='cpu'?'· CPU':'· GPU '+S.encoder.toUpperCase()):'';
   if(S.settings){if(document.activeElement!=$('sauto'))$('sauto').value=S.settings.autoSub?'1':'0';if(document.activeElement!=$('ssize'))$('ssize').value=S.settings.subSize;if(document.activeElement!=$('sass'))$('sass').value=S.settings.assRespect===false?'0':'1';
-    if(document.activeElement!=$('shdr'))$('shdr').value=S.settings.hdrFix===false?'0':'1';if(document.activeElement!=$('saud'))$('saud').value=S.settings.audioMode||'normal';
+    if(document.activeElement!=$('shdr'))$('shdr').value=S.settings.hdrFix===false?'0':'1';if(document.activeElement!=$('shsh'))$('shsh').value=S.settings.hdrShadows==='lift'?'lift':'normal';if(document.activeElement!=$('saud'))$('saud').value=S.settings.audioMode||'normal';
     const st=S.settings.style||{};[['sc','color'],['sbg','bg'],['sbo','bgOpacity'],['sol','outline'],['ssh','shadow'],['spos','pos']].forEach(([id,k])=>{const el=$(id);if(document.activeElement===el||st[k]==null)return;
       let v=String(st[k]);if(![...el.options].some(o=>o.value===v)){v=el.options[0].value;[...el.options].forEach(o=>{if(Math.abs(o.value-st[k])<Math.abs(v-st[k]))v=o.value})}el.value=v});
     $('sbo').style.display=$('sbg').value=='box'?'':'none';$('ssh').style.display=$('sbg').value=='box'?'none':''}
@@ -117,7 +118,7 @@ const subLabel=s=>`${s.lang||'?'} ${s.title||''} (${subKind(s)})${s.def?' · pre
 function defSub(subs){if(S.settings&&!S.settings.autoSub)return -1;subs=subs.filter(x=>!IMG_SUB.test(x.codec||''));const pick=l=>l.find(x=>x.def)||l.find(x=>x.forced)||l.find(x=>/^(spa|es)/.test(x.lang||''));const t=pick(subs.filter(x=>!BITMAP_SUB.test(x.codec||'')))||pick(subs.filter(x=>BITMAP_SUB.test(x.codec||'')));return t?t.i:-1}
 async function recPlay(i){const x=(S.recent||[])[i];if(!x)return;await api('/api/play',{r:x.r,p:x.p});poll()}
 async function recDel(i){const x=(S.recent||[])[i];if(!x)return;await api('/api/recent',{r:x.r,p:x.p});poll()}
-async function setAV(){await api('/api/settings',{hdrFix:$('shdr').value=='1',audioMode:$('saud').value});
+async function setAV(){await api('/api/settings',{hdrFix:$('shdr').value=='1',hdrShadows:$('shsh').value,audioMode:$('saud').value});
   if(S.now&&S.status){toast('Aplicando…',2000);await api('/api/control',{cmd:'seek',to:S.status.pos})}poll()}
 function resetStyle(){api('/api/settings',{style:{color:'white',bg:'none',bgOpacity:60,outline:1,shadow:0,pos:'bottom'}}).then(()=>{if(S.now&&S.status)api('/api/control',{cmd:'seek',to:S.status.pos});poll()})}
 async function setSub(restart){

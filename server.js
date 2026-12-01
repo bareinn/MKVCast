@@ -109,7 +109,7 @@ if (!saved.subDelays || typeof saved.subDelays !== 'object') saved.subDelays = {
 if (!Array.isArray(saved.recent)) saved.recent = [];                                  // "Continuar viendo": [{ r, p, pos, dur, t }]
 if (!saved.seen || typeof saved.seen !== 'object') saved.seen = {};                   // videos marcados como vistos
 // Ajustes de subtítulos: autoSub = elegir solos los del archivo; subSize = tamaño de letra
-saved.settings = Object.assign({ autoSub: true, subSize: 'normal', assRespect: true, hdrFix: true, audioMode: 'normal' }, saved.settings || {});
+saved.settings = Object.assign({ autoSub: true, subSize: 'normal', assRespect: true, hdrFix: true, hdrShadows: 'normal', audioMode: 'normal' }, saved.settings || {});
 // Tamaños (FontSize de libass, el estándar de los .srt es 16)
 const SUB_SIZES = { small: 12, normal: 16, large: 24, xlarge: 32 };
 const IMG_SUB_SCALE = { small: 0.75, normal: 1, large: 1.3, xlarge: 1.6 };   // subtítulos de imagen: "Normal" es el tamaño original
@@ -717,7 +717,9 @@ const server = http.createServer(async function(req, res) {
         if (hdrFix) {
           const tin = info.transfer === 'arib-std-b67' ? 'arib-std-b67' : 'smpte2084';
           filters.push('zscale=tin=' + tin + ':min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100', 'format=gbrpf32le', 'zscale=p=bt709',
-                       'tonemap=tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv', 'format=yuv420p');
+                       'tonemap=tonemap=hable:desat=0', 'zscale=t=bt709:m=bt709:r=tv:dither=error_diffusion', 'format=yuv420p');
+          // Sombras: levanta un poco los tonos oscuros (escenas muy oscuras)
+          if (saved.settings.hdrShadows === 'lift') filters.push('eq=gamma=1.15');
         }
         if (subName) {
           const fontSize = SUB_SIZES[saved.settings.subSize] || 16;
@@ -845,6 +847,7 @@ const server = http.createServer(async function(req, res) {
       if (SUB_SIZES[b.subSize]) saved.settings.subSize = b.subSize;
       if (typeof b.assRespect === 'boolean') saved.settings.assRespect = b.assRespect;
       if (typeof b.hdrFix === 'boolean') saved.settings.hdrFix = b.hdrFix;
+      if (b.hdrShadows === 'normal' || b.hdrShadows === 'lift') saved.settings.hdrShadows = b.hdrShadows;
       if (AUDIO_MODES.indexOf(b.audioMode) >= 0) saved.settings.audioMode = b.audioMode;
       if (b.style && typeof b.style === 'object') saved.settings.style = cleanStyle(Object.assign({}, saved.settings.style, b.style));
       persist();

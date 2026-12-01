@@ -217,6 +217,7 @@ body.drag::after{content:'Suelta los videos o carpetas aquí';position:fixed;ins
 
     <div class="sec"><h2>Imagen y sonido</h2><p>Se aplican enseguida; el video se reinicia en la misma posición.</p>
       <div class="frow"><label>Colores de videos HDR</label><select id="shdr" onchange="setAV()"><option value="1">Corregir (recomendado)</option><option value="0">No tocar (se ven apagados)</option></select></div>
+      <div class="frow"><label>Sombras en HDR</label><select id="shsh" onchange="setAV()"><option value="normal">Normal</option><option value="lift">Levantar (escenas muy oscuras)</option></select></div>
       <p style="margin:-6px 0 14px">La corrección usa más procesador. Si un video 4K HDR se corta, probá desactivarla.</p>
       <div class="frow"><label>Sonido</label><select id="saud" onchange="setAV()"><option value="normal">Normal</option><option value="dialog">Diálogos más claros (5.1 a estéreo)</option><option value="night">Modo noche (diálogos claros y volumen parejo)</option></select></div>
     </div>
@@ -352,6 +353,7 @@ function syncSub() {
   if (document.activeElement !== $('ssize')) $('ssize').value = S.settings.subSize;
   if (document.activeElement !== $('sass')) $('sass').value = S.settings.assRespect === false ? '0' : '1';
   if (document.activeElement !== $('shdr')) $('shdr').value = S.settings.hdrFix === false ? '0' : '1';
+  if (document.activeElement !== $('shsh')) $('shsh').value = S.settings.hdrShadows === 'lift' ? 'lift' : 'normal';
   if (document.activeElement !== $('saud')) $('saud').value = S.settings.audioMode || 'normal';
   if (document.activeElement !== $('bsize')) $('bsize').value = S.settings.subSize;
   const st = S.settings.style || {};
@@ -696,7 +698,7 @@ function resetStyle() {
   api('/api/settings', { style: { color: 'white', bg: 'none', bgOpacity: 60, outline: 1, shadow: 0, pos: 'bottom' } }).then(() => { if (S.now && S.status) api('/api/control', { cmd: 'seek', to: S.status.pos }); poll(); });
 }
 async function setAV() {
-  await api('/api/settings', { hdrFix: $('shdr').value === '1', audioMode: $('saud').value });
+  await api('/api/settings', { hdrFix: $('shdr').value === '1', hdrShadows: $('shsh').value, audioMode: $('saud').value });
   if (S.now && S.status) { toast('Aplicando…'); await api('/api/control', { cmd: 'seek', to: S.status.pos }); }
   poll();
 }
