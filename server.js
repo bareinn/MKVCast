@@ -52,9 +52,10 @@ function roots() { return (cfg.folders || []).concat([uploadsDir]).concat((saved
 const VIDEO_RE = /\.(mkv|mp4|avi|mov|m4v|webm)$/i;
 
 // Límites del Chromecast 2ª generación (configurables en la pantalla de Ajustes o en config.json)
-let MAX_HEIGHT = 1080, MAX_LEVEL = 41, MAX_FPS = 30;
+let MAX_HEIGHT = 1080, MAX_WIDTH = 1920, MAX_LEVEL = 41, MAX_FPS = 30;
 function applyLimits() {
   MAX_HEIGHT = cfg.maxHeight || 1080;   // alto máximo del video
+  MAX_WIDTH = Math.round(MAX_HEIGHT * 16 / 9 / 2) * 2;   // ancho máximo (16:9): un video panorámico 4K no puede quedar más ancho que esto
   MAX_LEVEL = cfg.maxLevel || 41;       // nivel H.264 máximo (41 = 4.1)
   MAX_FPS = cfg.maxFps || 30;           // fps máximos (1080p@4.1 llega a ~30)
 }
@@ -680,14 +681,18 @@ const server = http.createServer(async function(req, res) {
       if (info.dvp === 5) console.log('Aviso: Dolby Vision perfil 5 no tiene base HDR10; los colores pueden verse verdes o violetas.');
       // Solo se copia el video si ya es H.264 8-bit, <= 1080p y nivel <= 4.1 (lo que soporta el Chromecast 2)
       const copyV = info.vcodec === 'h264' && info.pix === 'yuv420p' && s < 0
-                    && info.height > 0 && info.height <= MAX_HEIGHT
+                    && info.height > 0 && info.height <= MAX_HEIGHT && info.width <= MAX_WIDTH
                     && info.level > 0 && info.level <= MAX_LEVEL
                     && !hdrFix
                     && (!info.fps || info.fps <= MAX_FPS + 0.5);
       // Si el video tiene más fps de los que soporta el Chromecast, se reduce a la mitad (o a la fracción necesaria)
       let targetFps = 0;
       if (info.fps > MAX_FPS + 0.5) targetFps = info.fps / Math.ceil(info.fps / MAX_FPS);
-      const needScale = info.height > MAX_HEIGHT;
+      // Se reduce para entrar en MAX_WIDTH x MAX_HEIGHT sin deformar (ej.: 3840x1608 pasa a 1920x804, no a 2578x1080)
+      const needScale = info.height > MAX_HEIGHT || info.width > MAX_WIDTH;
+      const scaleK = needScale ? Math.min(1, MAX_WIDTH / info.width, MAX_HEIGHT / info.height) : 1;
+      const scaledW = Math.max(2, Math.floor(info.width * scaleK / 2) * 2);
+      const scaledH = Math.max(2, Math.floor(info.height * scaleK / 2) * 2);
       let subName = null, subAss = false, fontsRel = null, imgSub = false;
       if (s >= 0) {
         const sb = subsOf(full, info)[s];
@@ -713,7 +718,7 @@ const server = http.createServer(async function(req, res) {
       } else {
         const filters = [];
         // Primero se reduce y después se dibujan los subtítulos (así se renderizan a 1080p y no a 4K)
-        if (needScale) filters.push('scale=-2:' + MAX_HEIGHT);
+        if (needScale) filters.push('scale=' + scaledW + ':' + scaledH);
         if (hdrFix) {
           const tin = info.transfer === 'arib-std-b67' ? 'arib-std-b67' : 'smpte2084';
           filters.push('zscale=tin=' + tin + ':min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100', 'format=gbrpf32le', 'zscale=p=bt709',
@@ -728,8 +733,8 @@ const server = http.createServer(async function(req, res) {
         if (imgSub) {
           // Subtítulo de imagen: se escala al ancho del video ya reducido y se pega abajo, centrado.
           // La sincronía mueve el flujo de subtítulos: con +, aparecen más tarde.
-          const vw = needScale ? Math.max(2, Math.round(info.width * MAX_HEIGHT / info.height / 2) * 2) : info.width;
-          const vh = needScale ? MAX_HEIGHT : info.height;
+          const vw = scaledW;
+          const vh = scaledH;
           const f = IMG_SUB_SCALE[saved.settings.subSize] || 1;
           // El lienzo del subtítulo (normalmente 1920x1080) se ajusta al video SIN deformarlo: así, aunque el video venga
           // recortado (ej. 1920x800), los subtítulos que están arriba o en el medio no quedan fuera de la imagen.
