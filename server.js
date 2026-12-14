@@ -579,6 +579,18 @@ setInterval(function() {
   }); } catch (e) { /* el Chromecast todavía no está conectado */ }
 }, 2000);
 
+// Mientras hay algo en reproducción se evita que Windows suspenda la PC (se cortaría la transmisión y el enlace con el celular)
+let sleepBlockId = null;
+setInterval(function() {
+  let pb = null;
+  try { if (process.versions && process.versions.electron) pb = require('electron').powerSaveBlocker; } catch (e) {}
+  if (!pb) return;
+  try {
+    if (now && sleepBlockId === null) sleepBlockId = pb.start('prevent-app-suspension');
+    else if (!now && sleepBlockId !== null) { pb.stop(sleepBlockId); sleepBlockId = null; }
+  } catch (e) {}
+}, 5000);
+
 // "Continuar viendo" y "visto"
 function touchRecent(it, pos) {
   if (pos < 30) return;
@@ -771,6 +783,8 @@ const server = http.createServer(async function(req, res) {
       args.push('-c:a', 'aac', '-b:a', '192k', '-ac', '2', '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
       res.writeHead(200, { 'Content-Type': 'video/mp4', 'Access-Control-Allow-Origin': '*' });
       const ff = child_process.spawn(FFMPEG, args, { cwd: subDir });
+      // ffmpeg con prioridad un poco más baja: así, aunque use toda la CPU, el servidor sigue atendiendo al celular (pausa, volumen, etc.)
+      try { os.setPriority(ff.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (e) {}
       ff.stdout.pipe(res);
       ff.stderr.on('data', function(d) { process.stdout.write(d); });
       res.on('close', function() { ff.kill('SIGKILL'); });
