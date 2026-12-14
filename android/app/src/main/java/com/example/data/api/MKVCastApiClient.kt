@@ -86,7 +86,30 @@ class MKVCastApiClient(
         }
     }
 
-    private suspend fun executeCall(request: Request, client: OkHttpClient = okHttpClient): String =
+    // Si el servidor perdió la sesión (por ejemplo, se reinició MKVCast en la PC), se vuelve a iniciar con el último PIN
+    private suspend fun tryRelogin(pin: String): Boolean {
+        return try {
+            val payload = JSONObject().apply { put("pin", pin) }.toString()
+            val req = Request.Builder()
+                .url("$baseUrl/api/login")
+                .post(payload.toRequestBody(jsonMediaType))
+                .build()
+            val text: String? = withContext(Dispatchers.IO) {
+                okHttpClient.newCall(req).execute().use { r ->
+                    if (r.isSuccessful) (r.body?.string() ?: "") else null
+                }
+            }
+            val tok = if (text != null) JSONObject(text).optString("token", "") else ""
+            if (tok.isNotBlank()) {
+                preferences.token = tok
+                true
+            } else false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private suspend fun executeCall(request: Request, client: OkHttpClient = okHttpClient, retried: Boolean = false): String =
         withContext(Dispatchers.IO) {
             val response = try {
                 client.newCall(request).execute()
@@ -97,6 +120,10 @@ class MKVCastApiClient(
             response.use { resp ->
                 val body = resp.body?.string() ?: ""
                 if (resp.code == 401) {
+                    val pin = preferences.lastPin
+                    if (!retried && pin.isNotBlank() && !request.url.encodedPath.endsWith("/api/login") && tryRelogin(pin)) {
+                        return@withContext executeCall(request.newBuilder().header("x-token", preferences.token).build(), client, true)
+                    }
                     preferences.clearAuth()
                     throw AuthException(parseErrorMessage(resp.code, body).ifBlank { "PIN de acceso requerido o incorrecto" })
                 }
