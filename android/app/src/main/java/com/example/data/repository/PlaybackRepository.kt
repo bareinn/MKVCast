@@ -295,13 +295,27 @@ class PlaybackRepository private constructor(private val appContext: Context) {
         playVideo(r, p)
     }
 
+    // Envía una orden al servidor. Las órdenes que se pueden repetir sin efecto doble (pausa, reanudar, cortar,
+    // volumen, ir a un minuto) se reintentan una vez; si igual falla, se avisa en pantalla en vez de fallar en silencio.
+    private suspend fun sendControl(cmd: String, value: Double? = null, to: Double? = null, retry: Boolean = false): Boolean {
+        var res = apiClient.control(cmd, value = value, to = to)
+        if (res.isFailure && retry && res.exceptionOrNull() !is AuthException) {
+            delay(800)
+            res = apiClient.control(cmd, value = value, to = to)
+        }
+        if (res.isFailure) {
+            _userMessage.value = "No pude comunicarme con la PC. Reintentá en unos segundos."
+        }
+        return res.isSuccess
+    }
+
     fun togglePlayPause() {
         val status = _serverState.value?.status ?: return
         val cmd = if (status.isPlaying) "pause" else "resume"
         serviceStartBlockedUntil = 0L
         dismissedKey = null
         applicationScope.launch {
-            apiClient.control(cmd)
+            sendControl(cmd, retry = true)
             refreshStateImmediately()
         }
     }
@@ -310,7 +324,7 @@ class PlaybackRepository private constructor(private val appContext: Context) {
         blockServiceStart(8000L)
         _serverState.value?.now?.let { dismissedKey = "${it.r}_${it.p}" }
         applicationScope.launch {
-            apiClient.control("stop")
+            sendControl("stop", retry = true)
             refreshStateImmediately()
             stopMediaService()
         }
@@ -318,14 +332,14 @@ class PlaybackRepository private constructor(private val appContext: Context) {
 
     fun skipPrevious() {
         applicationScope.launch {
-            apiClient.control("prev")
+            sendControl("prev")
             refreshStateImmediately()
         }
     }
 
     fun skipNext() {
         applicationScope.launch {
-            apiClient.control("next")
+            sendControl("next")
             refreshStateImmediately()
         }
     }
@@ -338,14 +352,14 @@ class PlaybackRepository private constructor(private val appContext: Context) {
 
     fun seekTo(seconds: Double) {
         applicationScope.launch {
-            apiClient.control("seek", to = seconds)
+            sendControl("seek", to = seconds, retry = true)
             refreshStateImmediately()
         }
     }
 
     fun setVolume(volume: Float) {
         applicationScope.launch {
-            apiClient.control("volume", value = volume.toDouble().coerceIn(0.0, 1.0))
+            sendControl("volume", value = volume.toDouble().coerceIn(0.0, 1.0), retry = true)
         }
     }
 
